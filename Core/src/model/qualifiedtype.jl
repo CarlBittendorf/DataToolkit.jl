@@ -9,24 +9,34 @@ function QualifiedType(::Type{T0}) where {T0}
         !isnothing(qt) && return qt
     end
     T = Base.unwrap_unionall(T0)
-    alias = Base.make_typealias(T)
-    root, name, params = if isnothing(alias)
-        parentmodule(T), nameof(T),
-        map(p -> if p isa Type QualifiedType(p) else p end,
-            T.parameters)
+    root, name, params = if T isa Union
+        # Unions have no module of their own, and `Base.make_typealias` and
+        # `parentmodule` cannot be applied to them. Represent a union as
+        # `Core.Union{...}` so that nullable table column types can be
+        # stored, displayed, and typeified without dropping information.
+        :Core, :Union,
+        map(p -> if p isa Type QualifiedType(p) else p end, Base.uniontypes(T))
     else
-        alias::Tuple{GlobalRef, Core.SimpleVector}
-        first(alias).mod, first(alias).name,
-        map(p -> if p isa Type QualifiedType(p) else p end,
-            collect(last(alias)))
+        alias = Base.make_typealias(T)
+        if isnothing(alias)
+            parentmodule(T), nameof(T),
+            map(p -> if p isa Type QualifiedType(p) else p end,
+                T.parameters)
+        else
+            alias::Tuple{GlobalRef, Core.SimpleVector}
+            first(alias).mod, first(alias).name,
+            map(p -> if p isa Type QualifiedType(p) else p end,
+                collect(last(alias)))
+        end
     end
     parents = Symbol[]
-    while root != parentmodule(root) && root ∉ (Base, Core)
+    while root isa Module && root != parentmodule(root) && root ∉ (Base, Core)
         push!(parents, nameof(root))
         root = parentmodule(root)
     end
     QUALIFIED_TYPE_CACHE[T0] =
-        QualifiedType(nameof(root), parents, name, Tuple(params))
+        QualifiedType(root isa Module ? nameof(root) : root,
+                      parents, name, Tuple(params))
 end
 
 Base.:(==)(a::QualifiedType, b::QualifiedType) =

@@ -248,6 +248,32 @@ end
         @test !(QualifiedType(:Main, :AnyDict, ()) ⊆ AbstractDict)
         @test ⊆(QualifiedType(:Main, :AnyDict, ()), AbstractDict, mod = Base)
     end
+    @testset "Union types" begin
+        for T in (Union{Missing, Int64}, Union{Nothing, String},
+                  Union{Missing, Float64}, Vector{Union{Missing, Int64}})
+            qt = QualifiedType(T)
+            @test qt isa QualifiedType
+            @test typeify(qt) == Base.unwrap_unionall(T)
+            @test replace(string(qt), " " => "") ==
+                replace(string(Base.unwrap_unionall(T)), " " => "")
+            @test parse(QualifiedType, string(qt)) == qt
+        end
+        @test QualifiedType(Union{Missing, Int64}) ==
+            QualifiedType(:Core, :Union,
+                          (QualifiedType(:Base, :Missing),
+                           QualifiedType(:Core, :Int64)))
+        @test QualifiedType(Union{Missing, Int64}) ==
+            QualifiedType(Union{Int64, Missing})
+        @test QualifiedType(Union{Missing, Int64}) !=
+            QualifiedType(Union{Missing, Float64})
+        @test hash(QualifiedType(Union{Missing, Int64})) ==
+            hash(QualifiedType(Union{Int64, Missing}))
+        @test QualifiedType(Union{Missing, Int64}) ⊆ Any
+        @test !(QualifiedType(Union{Missing, Int64}) ⊆ QualifiedType(Int64))
+        @test QualifiedType(Vector{Union{Missing, Int64}}) ==
+            QualifiedType(:Base, :Vector,
+                          (QualifiedType(Union{Missing, Int64}),))
+    end
 end
 
 import DataToolkitCore: get_package, addpkg
